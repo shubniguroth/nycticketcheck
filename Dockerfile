@@ -16,7 +16,7 @@
 #
 # State persists in the volume so --notify-on-change works across runs.
 
-FROM python:3.13-slim-bookworm
+FROM python:3.14-slim-bookworm
 
 LABEL org.opencontainers.image.source="https://github.com/shubniguroth/nycticketcheck" \
       org.opencontainers.image.description="NYC parking and camera ticket monitor with email notifications" \
