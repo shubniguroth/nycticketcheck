@@ -1,0 +1,71 @@
+# Optional: run the ticket check on GitHub's infrastructure on a schedule.
+#
+# Use this if you don't want to run a homelab container. It uses GitHub
+# Actions cron to invoke check.py weekly, persists state.json between runs
+# via the actions cache, and sends email via SMTP secrets.
+#
+# To enable:
+#   1.  In repo Settings -> Secrets and variables -> Actions:
+#         Variables (non-secret): PLATES, STATE, SMTP_HOST, SMTP_PORT,
+#                                  SMTP_FROM, SMTP_TO, SMTP_TLS_MODE
+#         Secrets:                SMTP_USER, SMTP_PASSWORD, SODA_APP_TOKEN
+#   2.  Rename this file from .yml.disabled to .yml (or remove the leading
+#       comment block if it's already .yml).
+#
+# Trade-off vs. homelab:
+#   Pros: zero local infrastructure; secrets centralized in GitHub; runs
+#         even when your home machine is off.
+#   Cons: SMTP creds live in GitHub (vs. self-hosted Bitwarden, etc.);
+#         GHA cron has up to ~15min jitter, so don't depend on exact minute;
+#         actions/cache eviction can briefly reset state and cause one
+#         spurious "all old tickets are new" email after long inactivity.
+
+name: Scheduled Ticket Check
+
+on:
+  schedule:
+    # Mondays at 13:00 UTC (08:00 ET in summer, 09:00 ET in winter).
+    # GHA cron has ~5-15 min jitter; this is intentional, not a bug.
+    - cron: '0 13 * * 1'
+  workflow_dispatch:    # manual trigger via Actions UI
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Restore state.json from the previous run so --notify-on-change works.
+      # Cache key uses a stable prefix so any prior cache is restored; the
+      # save key has the run id so we always write a fresh entry.
+      - name: Restore state.json from cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: state.json
+          key: ticket-state-${{ github.run_id }}
+          restore-keys: ticket-state-
+
+      - name: Run ticket check
+        env:
+          PLATES: ${{ vars.PLATES }}
+          STATE: ${{ vars.STATE }}
+          SODA_APP_TOKEN: ${{ secrets.SODA_APP_TOKEN }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ vars.SMTP_FROM }}
+          SMTP_TO: ${{ vars.SMTP_TO }}
+          SMTP_TLS_MODE: ${{ vars.SMTP_TLS_MODE }}
+        run: python check.py --save state.json --notify-on-change

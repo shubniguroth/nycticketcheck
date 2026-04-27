@@ -1,0 +1,32 @@
+# nycticketcheck
+#
+# Run-once compose definition designed for periodic invocation by an
+# external scheduler (Synology Task Scheduler, host cron, launchd, etc.).
+# Not a daemonized service: the container runs the check, writes state.json,
+# emails if anything changed, and exits.
+#
+# Setup:
+#   1.  cp .env.example .env  &&  edit .env
+#   2.  mkdir -p data         (state.json lives here)
+#   3.  docker compose run --rm check
+#
+# Recurring on Synology:
+#   Control Panel -> Task Scheduler -> Create -> Scheduled Task -> User-defined script
+#       Run command:
+#           cd /volume2/docker/nycticketcheck && docker compose run --rm check
+#       Schedule: Weekly, Monday 08:00
+#
+# Recurring on macOS via cron:
+#   crontab -e
+#       0 8 * * 1 cd ~/Documents/nycticketcheck && docker compose run --rm check >> ~/Library/Logs/nycticketcheck.log 2>&1
+
+services:
+  check:
+    image: ghcr.io/shubniguroth/nycticketcheck:latest
+    # Or build locally instead of pulling:
+    # build: .
+    container_name: nycticketcheck
+    env_file: .env
+    volumes:
+      - ./data:/data
+    restart: "no"
